@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test Detail - TRex Dashboard</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
+    <style>
+        body { background-color: #f8f9fa; }
+        .metric-card { border-left: 4px solid #0d6efd; }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-dark bg-primary">
+        <div class="container">
+            <a class="navbar-brand" href="/"><i class="bi bi-speedometer2"></i> TRex Dashboard</a>
+            <a href="/tests" class="btn btn-outline-light btn-sm"><i class="bi bi-arrow-left"></i> Back</a>
+        </div>
+    </nav>
+
+    <div class="container py-4">
+        {% if not test %}
+            <div class="text-center py-5 text-muted">
+                <i class="bi bi-exclamation-triangle fs-1"></i>
+                <p>Test not found.</p>
+            </div>
+        {% else %}
+        <div class="row mb-4">
+            <div class="col-md-8">
+                <h2><i class="bi bi-list-task"></i> Test {{ test.test_id[:8] }}...</h2>
+                <p class="text-muted">
+                    Tenant: <span class="badge bg-secondary">{{ test.tenant }}</span> |
+                    Type: {{ test.type }} |
+                    Status:
+                    <span class="badge 
+                        {% if test.status == 'completed' %}bg-success
+                        {% elif test.status == 'running' %}bg-warning
+                        {% elif test.status == 'failed' %}bg-danger
+                        {% else %}bg-secondary{% endif %}
+                    ">{{ test.status }}</span>
+                </p>
+            </div>
+            <div class="col-md-4 text-end">
+                {% if test.status != 'running' %}
+                    <form method="POST" action="/tests/{{ test.test_id }}/delete" style="display:inline;" onsubmit="return confirm('Delete this test?');">
+                        <button type="submit" class="btn btn-outline-danger"><i class="bi bi-trash"></i> Delete</button>
+                    </form>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Parameters -->
+        <div class="card mb-4">
+            <div class="card-header"><i class="bi bi-sliders"></i> Test Parameters</div>
+            <div class="card-body">
+                {% if test.params %}
+                    <div class="row">
+                        <div class="col-md-4"><strong>PPS</strong>: {{ test.params.pps }}</div>
+                        <div class="col-md-4"><strong>Size</strong>: {{ test.params.size }} bytes</div>
+                        <div class="col-md-4"><strong>Proto</strong>: {{ test.params.proto }}</div>
+                        <div class="col-md-4"><strong>Duration</strong>: {{ test.params.duration }}s</div>
+                        <div class="col-md-4"><strong>TX Port</strong>: {{ test.params.tx_port }}</div>
+                        <div class="col-md-4"><strong>RX Port</strong>: {{ test.params.rx_port }}</div>
+                    </div>
+                {% else %}
+                    <p class="text-muted">No parameters recorded.</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Results -->
+        {% if test.result %}
+        <div class="row mb-4">
+            <div class="col-md-3">
+                <div class="card metric-card">
+                    <div class="card-body">
+                        <h6 class="card-title text-muted">TX Packets</h6>
+                        <h3 class="text-primary">{{ test.result.tx_pkts }}</h3>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card metric-card">
+                    <div class="card-body">
+                        <h6 class="card-title text-muted">RX Packets</h6>
+                        <h3 class="text-success">{{ test.result.rx_pkts }}</h3>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card metric-card">
+                    <div class="card-body">
+                        <h6 class="card-title text-muted">TX BPS</h6>
+                        <h3 class="text-info">{{ "%.2f"|format(test.result.tx_bps) if test.result.tx_bps else 'N/A' }}</h3>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card metric-card">
+                    <div class="card-body">
+                        <h6 class="card-title text-muted">RX/TX Ratio</h6>
+                        <h3 class="text-{% if test.result.passed %}success{% else %}danger{% endif %}">
+                            {{ "%.4f"|format(test.result.ratio) if test.result.ratio is not none else 'N/A' }}
+                        </h3>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="alert {% if test.result.passed %}alert-success{% else %}alert-warning{% endif %}">
+            <i class="bi bi-{% if test.result.passed %}check-circle{% else %}exclamation-triangle{% endif %}"></i>
+            <strong>{% if test.result.passed %}Traffic flow verified.{% else %}High packet loss or test failed.{% endif %}</strong>
+        </div>
+        {% endif %}
+
+        <!-- Timeline -->
+        <div class="card mb-4">
+            <div class="card-header"><i class="bi bi-clock-history"></i> Timeline</div>
+            <div class="card-body">
+                <ul class="list-group list-group-flush">
+                    <li class="list-group-item">
+                        <strong>Created:</strong> {{ test.created_at[:19] if test.created_at else 'N/A' }}
+                    </li>
+                    {% if test.finished_at %}
+                    <li class="list-group-item">
+                        <strong>Finished:</strong> {{ test.finished_at[:19] }}
+                    </li>
+                    {% endif %}
+                    <li class="list-group-item">
+                        <strong>Status:</strong> {{ test.status }}
+                    </li>
+                    {% if test.error %}
+                    <li class="list-group-item text-danger">
+                        <strong>Error:</strong> {{ test.error }}
+                    </li>
+                    {% endif %}
+                </ul>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

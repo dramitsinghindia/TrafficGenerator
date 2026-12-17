@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TRex Traffic Generator Dashboard</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
+    <style>
+        body { background-color: #f8f9fa; }
+        .navbar-brand { font-weight: bold; color: #0d6efd !important; }
+        .stat-card { border-left: 4px solid #0d6efd; }
+        .stat-card.running { border-left-color: #ffc107; }
+        .stat-card.completed { border-left-color: #198754; }
+        .stat-card.failed { border-left-color: #dc3545; }
+        .badge-status { font-size: 0.85em; }
+        table { font-size: 0.9em; }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-dark bg-primary">
+        <div class="container">
+            <a class="navbar-brand" href="/">
+                <i class="bi bi-speedometer2"></i> TRex Dashboard
+            </a>
+            {% if session.api_key %}
+                <span class="navbar-text me-3">API Key: {{ session.api_key[:4] }}***</span>
+                <a href="/logout" class="btn btn-outline-light btn-sm">Logout</a>
+            {% else %}
+                <a href="/login" class="btn btn-light">Login</a>
+            {% endif %}
+        </div>
+    </nav>
+
+    <div class="container py-4">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }} alert-dismissible fade show">
+                        {{ message }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <!-- Stats Row -->
+        <div class="row mb-4">
+            <div class="col-md-3">
+                <div class="card stat-card">
+                    <div class="card-body">
+                        <h5 class="card-title">Total Tests</h5>
+                        <h2 class="text-primary">{{ total_tests }}</h2>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card stat-card running">
+                    <div class="card-body">
+                        <h5 class="card-title">Running</h5>
+                        <h2 class="text-warning">{{ running_tests }}</h2>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card stat-card completed">
+                    <div class="card-body">
+                        <h5 class="card-title">Completed</h5>
+                        <h2 class="text-success">{{ completed_tests }}</h2>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card stat-card failed">
+                    <div class="card-body">
+                        <h5 class="card-title">Failed</h5>
+                        <h2 class="text-danger">{{ failed_tests }}</h2>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Quick Actions -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="d-flex justify-content-between align-items-center">
+                    <h5>Quick Actions</h5>
+                    <div>
+                        <a href="/tenants/create" class="btn btn-outline-primary">
+                            <i class="bi bi-plus-circle"></i> New Tenant
+                        </a>
+                        <a href="/tests/create" class="btn btn-primary">
+                            <i class="bi bi-play-circle"></i> New Test
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Recent Tests -->
+        <div class="card mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-list-task"></i> Recent Tests</span>
+                <a href="/tests" class="btn btn-sm btn-outline-secondary">View All</a>
+            </div>
+            <div class="card-body">
+                {% if tests %}
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th>Test ID</th>
+                                    <th>Tenant</th>
+                                    <th>Type</th>
+                                    <th>Status</th>
+                                    <th>PPS</th>
+                                    <th>Created</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for test in tests %}
+                                <tr>
+                                    <td>
+                                        <code>{{ test.test_id[:8] }}...</code>
+                                    </td>
+                                    <td><span class="badge bg-secondary">{{ test.tenant }}</span></td>
+                                    <td>{{ test.type }}</td>
+                                    <td>
+                                        <span class="badge badge-status 
+                                            {% if test.status == 'completed' %}bg-success
+                                            {% elif test.status == 'running' %}bg-warning
+                                            {% elif test.status == 'failed' %}bg-danger
+                                            {% else %}bg-secondary{% endif %}
+                                        ">
+                                            {{ test.status }}
+                                        </span>
+                                    </td>
+                                    <td>{{ test.params.pps if test.params else 'N/A' }}</td>
+                                    <td>{{ test.created_at[:16] if test.created_at else 'N/A' }}</td>
+                                    <td>
+                                        <a href="/tests/{{ test.test_id }}" class="btn btn-sm btn-outline-primary">
+                                            <i class="bi bi-eye"></i>
+                                        </a>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <div class="text-center py-4 text-muted">
+                        <i class="bi bi-inbox fs-1"></i>
+                        <p>No tests yet. <a href="/tests/create">Create your first test</a>.</p>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Tenants -->
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-building"></i> Tenants</span>
+                <a href="/tenants" class="btn btn-sm btn-outline-secondary">Manage Tenants</a>
+            </div>
+            <div class="card-body">
+                {% if tenants %}
+                    <div class="row">
+                        {% for tenant in tenants %}
+                        <div class="col-md-4 mb-3">
+                            <div class="card h-100">
+                                <div class="card-body">
+                                    <h5 class="card-title">{{ tenant.name }}</h5>
+                                    <p class="card-text text-muted">
+                                        Tests: {{ tenant.test_count or 0 }}<br>
+                                        Created: {{ tenant.created_at[:16] if tenant.created_at else 'N/A' }}
+                                    </p>
+                                    <a href="/tests?tenant={{ tenant.name }}" class="btn btn-sm btn-outline-primary">
+                                        View Tests
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="text-center py-3 text-muted">No tenants found.</div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

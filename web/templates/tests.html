@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tests - TRex Dashboard</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
+    <style>
+        body { background-color: #f8f9fa; }
+        .badge-status { font-size: 0.85em; }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-dark bg-primary">
+        <div class="container">
+            <a class="navbar-brand" href="/"><i class="bi bi-speedometer2"></i> TRex Dashboard</a>
+            <a href="/tests/create" class="btn btn-outline-light btn-sm"><i class="bi bi-plus"></i> New Test</a>
+            <a href="/logout" class="btn btn-light btn-sm"><i class="bi bi-box-arrow-right"></i> Logout</a>
+        </div>
+    </nav>
+
+    <div class="container py-4">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }} alert-dismissible fade show">
+                        {{ message }} <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h2><i class="bi bi-list-task"></i> Tests</h2>
+            <div>
+                {% if tenant_filter %}
+                    <a href="/tests" class="btn btn-sm btn-outline-secondary">Clear Filter</a>
+                {% else %}
+                    <span class="badge bg-light text-dark">Filter: All Tenants</span>
+                {% endif %}
+            </div>
+        </div>
+
+        {% if tests %}
+            <div class="table-responsive">
+                <table class="table table-hover table-striped">
+                    <thead>
+                        <tr>
+                            <th>Test ID</th>
+                            <th>Tenant</th>
+                            <th>Type</th>
+                            <th>Status</th>
+                            <th>PPS</th>
+                            <th>Size</th>
+                            <th>Proto</th>
+                            <th>Duration</th>
+                            <th>Created</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for test in tests %}
+                        <tr>
+                            <td><code>{{ test.test_id[:8] }}...</code></td>
+                            <td><span class="badge bg-secondary">{{ test.tenant }}</span></td>
+                            <td>{{ test.type }}</td>
+                            <td>
+                                <span class="badge badge-status 
+                                    {% if test.status == 'completed' %}bg-success
+                                    {% elif test.status == 'running' %}bg-warning
+                                    {% elif test.status == 'failed' %}bg-danger
+                                    {% else %}bg-secondary{% endif %}
+                                ">
+                                    {{ test.status }}
+                                </span>
+                            </td>
+                            <td>{{ test.params.pps if test.params else 'N/A' }}</td>
+                            <td>{{ test.params.size if test.params else 'N/A' }}</td>
+                            <td>{{ test.params.proto if test.params else 'N/A' }}</td>
+                            <td>{{ test.params.duration if test.params else 'N/A' }}s</td>
+                            <td>{{ test.created_at[:16] if test.created_at else 'N/A' }}</td>
+                            <td>
+                                <a href="/tests/{{ test.test_id }}" class="btn btn-sm btn-outline-primary">
+                                    <i class="bi bi-eye"></i>
+                                </a>
+                                <form method="POST" action="/tests/{{ test.test_id }}/delete" style="display:inline;" onsubmit="return confirm('Delete this test?');">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="text-center py-5 text-muted">
+                <i class="bi bi-inbox fs-1"></i>
+                <p>No tests found.</p>
+                <a href="/tests/create" class="btn btn-primary">Create Your First Test</a>
+            </div>
+        {% endif %}
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

@@ -28,6 +28,10 @@ This repository provides a complete enterprise automation package to deploy, con
 | 18 | `k8s/operator/trex_operator.py` | Kopf-based Kubernetes operator for TRex |
 | 19 | `k8s/rbac/` | Kubernetes RBAC (roles, bindings, namespaces) |
 | 20 | `k8s/examples/` | Example TrexCluster resources |
+| 21 | `web/dashboard.py` | Flask web UI for test orchestration and tenant management |
+| 22 | `terraform/` | Terraform modules for AWS VPC and TRex EC2 provisioning |
+| 23 | `mtls/scripts/generate_certs.sh` | mTLS certificate generator for zero-trust architecture |
+| 24 | `trex_alerting.py` | Multi-channel enterprise alerting (Slack, PagerDuty, Webhooks) |
 
 ---
 
@@ -161,6 +165,52 @@ curl -H "X-API-Key: admin-key-123" \
 ```bash
 curl -H "X-API-Key: admin-key-123" \
   "http://localhost:5000/v1/metrics"
+```
+
+---
+
+## 🌐 Web Dashboard (`web/`)
+
+A Flask-based web UI connecting to the TRex REST API for interactive test orchestration.
+
+### Run the Dashboard
+```bash
+pip install -r web/requirements.txt
+export TREX_API_URL=http://localhost:5000
+export DEFAULT_API_KEY=admin-key-123
+python3 web/dashboard.py
+```
+Open `http://localhost:8080` in your browser.
+
+---
+
+## ☁️ Terraform Infrastructure as Code (`terraform/`)
+
+Provision TRex-ready AWS VPCs, security groups, and EC2 instances with hugepages and DPDK bindings.
+
+### Deploy Infrastructure
+```bash
+cd terraform
+terraform init
+terraform apply -var-file="examples/dev.tfvars"
+```
+
+---
+
+## 🔒 mTLS Zero-Trust & Alerting (`mtls/`, `trex_alerting.py`)
+
+### Generate mTLS Certificates
+```bash
+cd mtls/scripts
+./generate_certs.sh 3650 365 ../certs
+```
+
+### Multi-Channel Alerting (Slack / PagerDuty / Webhook)
+```python
+from trex_alerting import AlertManager
+
+alert = AlertManager(slack_webhook="https://hooks.slack.com/services/...")
+alert.send_alert("TRex Test Failed", "High packet loss detected", severity="error")
 ```
 
 ---
