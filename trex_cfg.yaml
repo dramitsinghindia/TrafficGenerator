@@ -1,0 +1,68 @@
+### /etc/trex_cfg.yaml - annotated template (TRex v3.x)
+### trex_gen_cfg.sh generates this automatically. Edit by hand only when you need to.
+###
+### Rules:
+###  - Ports work in pairs: (0,1), (2,3), ... Each pair is one "dual_if".
+###  - Every port must be the same NIC type/driver within one TRex instance.
+###  - port_limit = number of entries in 'interfaces' (use 'dummy' to pad an odd count).
+###  - Thread IDs in 'platform' must not repeat. Keep each dual_if on the NUMA node
+###    ('socket') of its NICs: cat /sys/bus/pci/devices/0000:<pci>/numa_node
+###  - Find PCI addresses with:  dpdk-devbind.py -s   |   lspci -Dnn | grep -i ether
+
+# ---------------------------------------------------------------------------
+# Example A (active): dual-port, loopback cable or DUT between port 0 and 1
+# ---------------------------------------------------------------------------
+- version: 2
+  interfaces: ['03:00.0', '03:00.1']   # PCI addresses (domain 0000: may be omitted)
+  port_limit: 2
+  c: 4                                 # worker threads per dual_if (= -c on the CLI)
+  # zmq_pub_port: 4500                 # async events  (open in firewalld for remote use)
+  # zmq_rpc_port: 4501                 # JSON-RPC      (console / Python API)
+  # prefix: trex0                      # needed only when running several TRex instances
+  # limit_memory: 2048                 # MB of hugepages per instance (multi-instance)
+  port_info:
+    # L3 mode: TRex ARPs for default_gw to learn the destination MAC.
+    # Back-to-back: each port's gateway is the peer port's IP.
+    # Through a DUT: set default_gw to the DUT interface IP on that link.
+    - ip: 10.0.0.1
+      default_gw: 10.0.0.2
+    - ip: 10.0.0.2
+      default_gw: 10.0.0.1
+    # L2 mode alternative (no ARP) - replace the two entries above with:
+    # - dest_mac: '3c:fd:fe:aa:bb:01'    # MAC of the DUT (or peer port)
+    #   src_mac:  '3c:fd:fe:aa:bb:00'
+    # - dest_mac: '3c:fd:fe:aa:bb:00'
+    #   src_mac:  '3c:fd:fe:aa:bb:01'
+  platform:
+    master_thread_id: 0
+    latency_thread_id: 1
+    dual_if:
+      - socket: 0                      # NUMA node of 03:00.0 / 03:00.1
+        threads: [2, 3, 4, 5]          # exactly 'c' threads, all on that node
+
+# ---------------------------------------------------------------------------
+# Example B: 4 ports on a 2-socket server (one dual-port NIC per socket).
+# To use it, comment out Example A, uncomment this block, and remove one '# '
+# level of indentation.
+# ---------------------------------------------------------------------------
+# - version: 2
+#   interfaces: ['18:00.0', '18:00.1', 'af:00.0', 'af:00.1']
+#   port_limit: 4
+#   c: 6
+#   port_info:
+#     - ip: 10.0.0.1
+#       default_gw: 10.0.0.2
+#     - ip: 10.0.0.2
+#       default_gw: 10.0.0.1
+#     - ip: 10.1.0.1
+#       default_gw: 10.1.0.2
+#     - ip: 10.1.0.2
+#       default_gw: 10.1.0.1
+#   platform:
+#     master_thread_id: 0
+#     latency_thread_id: 1
+#     dual_if:
+#       - socket: 0
+#         threads: [2, 3, 4, 5, 6, 7]
+#       - socket: 1
+#         threads: [24, 25, 26, 27, 28, 29]
