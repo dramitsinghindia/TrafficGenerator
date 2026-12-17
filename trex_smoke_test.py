@@ -11,6 +11,16 @@ import argparse
 import os
 import sys
 import time
+import logging
+import json
+
+# Setup structured logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s [%(levelname)s] %(message)s',
+    handlers=[logging.StreamHandler(sys.stdout)]
+)
+logger = logging.getLogger("trex_smoke_test")
 
 
 def load_trex_api(trex_dir):
@@ -56,6 +66,7 @@ def main():
     ap.add_argument("--duration", type=float, default=10)
     ap.add_argument("--size", type=int, default=64)
     ap.add_argument("--proto", choices=['udp', 'tcp'], default='udp')
+    ap.add_argument("--json-output", help="Path to save results in JSON format")
     args = ap.parse_args()
 
     stl = load_trex_api(args.trex_dir)
@@ -63,12 +74,13 @@ def main():
 
     try:
         client.connect()
+        logger.info(f"Connected to TRex at {args.server}")
         client.reset(ports=[args.tx_port, args.rx_port])
         
         streams = create_streams(stl, args.pps, args.size, args.proto)
         client.add_streams(streams, ports=[args.tx_port])
 
-        print(f"[INFO] Starting {args.proto.upper()} traffic: {args.pps} PPS on port {args.tx_port}")
+        logger.info(f"Starting {args.proto.upper()} traffic: {args.pps} PPS on port {args.tx_port}")
         client.clear_stats()
         client.start(ports=[args.tx_port], duration=args.duration)
         client.wait_on_traffic(ports=[args.tx_port])
@@ -77,14 +89,27 @@ def main():
         tx_pkts = stats[args.tx_port]["opackets"]
         rx_pkts = stats[args.rx_port]["ipackets"]
         
-        print(f"[RESULT] TX: {tx_pkts}, RX: {rx_pkts}")
-        if tx_pkts > 0 and (rx_pkts / tx_pkts) > 0.99:
-            print("[PASS] Traffic flow verified.")
+        result = {
+            "tx_pkts": tx_pkts,
+            "rx_pkts": rx_pkts,
+            "ratio": rx_pkts / tx_pkts if tx_pkts > 0 else 0,
+            "passed": tx_pkts > 0 and (rx_pkts / tx_pkts) > 0.99
+        }
+        
+        logger.info(f"Result: {result}")
+        
+        if args.json_output:
+            with open(args.json_output, 'w') as f:
+                json.dump(result, f, indent=2)
+            logger.info(f"Results saved to {args.json_output}")
+
+        if result["passed"]:
+            logger.info("Traffic flow verified.")
         else:
-            print("[FAIL] High packet loss or no traffic.")
+            logger.error("High packet loss or no traffic.")
 
     except Exception as e:
-        print(f"[ERROR] {e}")
+        logger.error(f"Test failed: {e}")
     finally:
         client.disconnect()
 
