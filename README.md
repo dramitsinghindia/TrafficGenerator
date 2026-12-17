@@ -15,12 +15,18 @@ This repository provides a complete automation package to deploy, configure, and
 2. **`trex_gen_cfg.sh`**
    - Scans system PCI architecture for compatible DPDK NICs.
    - Analyzes NUMA topology and builds a multi-threaded mapping for `/etc/trex_cfg.yaml`.
-   - Isolates in-use network interfaces (e.g., control/management paths) automatically to prevent loss of remote connectivity.
+   - Isolates in-use network interfaces automatically to prevent loss of remote connectivity.
 
 3. **`trex_smoke_test.py`**
    - High-level Python automation suite built over TRex STL (Stateless) Python API.
-   - Generates randomized multi-flow profiles (UDP/TCP, IP dynamic ranges, dynamic L4 ports).
-   - Validates traffic consistency (calculates Expected vs Actual packets, PPS, RX/TX ratios).
+   - Generates randomized multi-flow profiles (UDP/TCP, IP dynamic ranges, dynamic L4 ports, **VLAN tagging**).
+   - Validates traffic consistency and exports results in **JSON** or **JUnit XML** formats for CI/CD pipelines.
+
+4. **`trex_exporter.py`**
+   - Prometheus sidecar metrics exporter polling TRex via JSON-RPC and exposing performance metrics (`tx_bps`, `rx_bps`, `tx_pps`, `rx_pps`) on port `8000`.
+
+5. **`run_multinode_test.sh`**
+   - Orchestration utility to execute parallel tests across multiple TRex nodes via SSH.
 
 ---
 
@@ -29,39 +35,28 @@ This repository provides a complete automation package to deploy, configure, and
 ### 1. Requirements
 * **OS**: Rocky Linux 8/9/10, RHEL 8/9, Ubuntu 22.04/24.04.
 * **Privileges**: Root access (`sudo`).
-* **Hardware**: x86_64 CPU (with SSE4.2 / AVX2), ≥ 4GB RAM, dedicated secondary DPDK-compatible NICs (Intel i40e/ixgbe/ice, Mellanox mlx5).
+* **Hardware**: x86_64 CPU (with SSE4.2 / AVX2), ≥ 4GB RAM, dedicated secondary DPDK-compatible NICs.
 
 ### 2. Run Installation
-Execute the automated installer:
 ```bash
 sudo ./install_trex.sh
 ```
-*Optional environment overrides:*
-```bash
-# Custom release and automatic NIC binding
-sudo TREX_VERSION=v3.05 BIND_NICS=1 ./install_trex.sh
-```
 
 ### 3. Generate Hardware Topology (`trex_cfg.yaml`)
-To auto-generate the server topology:
 ```bash
 sudo ./trex_gen_cfg.sh -b
 ```
-View available interfaces:
-```bash
-./trex_gen_cfg.sh -l
-```
 
-### 4. Running TRex Server
-Launch TRex in stateless interactive mode:
+### 4. Running TRex Server & Metrics Exporter
 ```bash
 sudo trex-server -i
+# To run the Prometheus metrics exporter in parallel:
+python3 trex_exporter.py &
 ```
 
 ### 5. Validate Traffic (Smoke Test)
-Run the verification script to transmit flows across ports:
 ```bash
-trex-smoke-test --tx-port 0 --rx-port 1 --pps 500000 --proto udp --duration 10
+trex-smoke-test --tx-port 0 --rx-port 1 --pps 500000 --proto udp --vlan 100 --junit-xml results.xml
 ```
 
 ---
@@ -75,13 +70,8 @@ trex-smoke-test --tx-port 0 --rx-port 1 --pps 500000 --proto udp --duration 10
 | `--rx-port` | Port index receiving traffic | `1` |
 | `--pps` | Packets Per Second rate limit | `10000` |
 | `--proto` | Protocol layers (`udp` / `tcp`) | `udp` |
+| `--vlan` | Optional 802.1Q VLAN ID | `None` |
 | `--size` | L2 Frame size (bytes) | `64` |
 | `--duration` | Burst length (seconds) | `10` |
-
----
-
-## ⚡ Multi-Node Automation
-To orchestrate traffic tests across remote TRex nodes via SSH, use standard SSH execution with `trex-smoke-test`:
-```bash
-ssh root@node-1 "trex-smoke-test --server 127.0.0.1 --tx-port 0 --rx-port 1 --pps 1000000"
-```
+| `--json-output`| Save metrics to JSON file | `None` |
+| `--junit-xml` | Save test result to JUnit XML | `None` |

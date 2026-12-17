@@ -33,19 +33,21 @@ def load_trex_api(trex_dir):
     return stl
 
 
-def create_streams(stl, pps, size, proto='udp'):
-    """Creates a list of streams with field randomization."""
+def create_streams(stl, pps, size, proto='udp', vlan=None):
+    """Creates a list of streams with field randomization and optional VLAN."""
     vm = stl.STLVM()
-    # Randomize IP source 16.0.0.1 - 16.0.0.254
     vm.var(name="src", min_value="16.0.0.1", max_value="16.0.0.254", size=4, op="random")
-    # Randomize Port source 1025 - 65000
     vm.var(name="sport", min_value=1025, max_value=65000, size=2, op="random")
     
     vm.write(fv_name="src", pkt_offset="IP.src")
     vm.write(fv_name="sport", pkt_offset=f"{proto.upper()}.sport")
     vm.fix_checksum()
 
-    base_pkt = stl.Ether() / stl.IP(dst="48.0.0.1")
+    base_pkt = stl.Ether()
+    if vlan:
+        base_pkt /= stl.Dot1Q(vlan=vlan)
+    base_pkt /= stl.IP(dst="48.0.0.1")
+
     if proto.lower() == 'tcp':
         base_pkt /= stl.TCP(dport=80, flags="S")
     else:
@@ -78,6 +80,7 @@ def main():
     ap.add_argument("--duration", type=float, default=10)
     ap.add_argument("--size", type=int, default=64)
     ap.add_argument("--proto", choices=['udp', 'tcp'], default='udp')
+    ap.add_argument("--vlan", type=int, help="Optional VLAN ID")
     ap.add_argument("--json-output", help="Path to save results in JSON format")
     ap.add_argument("--junit-xml", help="Path to save results in JUnit XML format")
     args = ap.parse_args()
@@ -90,7 +93,7 @@ def main():
         logger.info(f"Connected to TRex at {args.server}")
         client.reset(ports=[args.tx_port, args.rx_port])
         
-        streams = create_streams(stl, args.pps, args.size, args.proto)
+        streams = create_streams(stl, args.pps, args.size, args.proto, args.vlan)
         client.add_streams(streams, ports=[args.tx_port])
 
         logger.info(f"Starting {args.proto.upper()} traffic: {args.pps} PPS on port {args.tx_port}")
