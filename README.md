@@ -6,41 +6,34 @@ This repository provides a complete enterprise automation package to deploy, con
 
 ## 🛠️ Components & Architecture
 
-1. **`install_trex.sh`**
-   - Automatically prepares host environments: Hugepages allocation, IOMMU setup, kernel args adjustment via `grubby`/`grub`.
-   - Downloads and installs TRex to `/opt/trex/`.
-   - Configures `vfio-pci` NIC bindings and Python API shims.
-
-2. **`trex_gen_cfg.sh`**
-   - Scans system PCI architecture for compatible DPDK NICs.
-   - Analyzes NUMA topology and builds multi-threaded mappings for `/etc/trex_cfg.yaml`.
-
-3. **`trex_smoke_test.py`**
-   - Advanced Python automation suite built over TRex STL Python API.
-   - Supports **dynamic field randomization**, **VLAN tagging**, **PCAP Replay**, and **stateful CAP profiles**.
-   - Exports results in **JSON** and **JUnit XML** for CI/CD pipelines.
-
-4. **`trex_exporter.py`**
-   - Prometheus metrics exporter polling TRex via JSON-RPC and exposing performance metrics on port `8000`.
-
-5. **`trex_stress_test.py`**
-   - Stress & bottleneck detection suite: ramps PPS across ranges to find performance limits.
-   - Detects packet loss thresholds and reports bottleneck PPS.
-
-6. **`trex_api.py`**
-   - Clean, Pythonic wrapper around the TRex control-plane API.
-   - Context manager support (`with TrexAPI() as trex:`), stream building, and one-shot `run_test()` convenience.
-
-7. **Ansible Playbook & Docker Support**
-   - Automated fleet deployment via Ansible (`ansible/deploy.yml`).
-   - Management containerization via `docker/Dockerfile`.
-
-8. **Grafana Dashboards**
-   - Ready-to-import performance dashboard (`grafana/trex_dashboard.json`).
+| # | Component | Purpose |
+|---|-----------|---------|
+| 1 | `install_trex.sh` | Multi-distro installer (Rocky/RHEL + Ubuntu/Debian): hugepages, IOMMU, NIC binding, TRex deployment |
+| 2 | `trex_gen_cfg.sh` | NUMA/PCI topology auto-configuration for `/etc/trex_cfg.yaml` |
+| 3 | `trex_smoke_test.py` | Stateless + stateful testing, PCAP replay, VLAN, field randomization, JSON/JUnit output |
+| 4 | `trex_stress_test.py` | Bottleneck detection via PPS ramping and packet loss analysis |
+| 5 | `trex_api.py` | Clean Pythonic wrapper with context manager and `run_test()` convenience |
+| 6 | `trex_l7_templates.py` | L7 application templates: HTTP GET/POST, DNS query/amplification, SIP INVITE, MQTT publish |
+| 7 | `trex_validate_hw.py` | Pre-flight hardware validator (CPU, RAM, NICs, hugepages, IOMMU, NUMA, kernel params) |
+| 8 | `trex_auto_tune.py` | Auto-tuning tool: binary search for max sustainable PPS before packet loss threshold |
+| 9 | `trex_fuzz.py` | Security/fuzz testing: malformed headers, truncated/oversized frames, random mutations |
+| 10 | `trex_exporter.py` | Prometheus metrics exporter (port 8000) |
+| 11 | `trex_rest_api.py` | Flask-based REST control plane for remote TRex test orchestration |
+| 12 | `trex_results_db.py` | SQLite results database for trend analysis and regression detection |
+| 13 | `conftest.py` + `test_smoke.py` | pytest fixtures and example tests for CI integration |
+| 14 | `ansible/deploy.yml` | Fleet-wide Ansible deployment playbook |
+| 15 | `docker/Dockerfile` | Containerized management tools |
+| 16 | `grafana/trex_dashboard.json` | Ready-to-import Grafana dashboard |
 
 ---
 
 ## 🚀 Quickstart Guide
+
+### 0. Pre-Flight Hardware Validation
+Before deploying, validate the host meets TRex requirements:
+```bash
+sudo python3 trex_validate_hw.py --min-ram 4 --json hw_report.json
+```
 
 ### 1. Fleet Deployment via Ansible
 To deploy TRex across your server cluster:
@@ -55,25 +48,53 @@ docker build -t trex-manager -f docker/Dockerfile .
 docker run -d -p 8000:8000 trex-manager
 ```
 
-### 3. Traffic Replay (PCAP)
-To replay real-world traffic captures:
+### 3. Basic Smoke Test
+```bash
+trex-smoke-test --tx-port 0 --rx-port 1 --pps 500000 --proto udp --vlan 100 --junit-xml results.xml
+```
+
+### 4. Traffic Replay (PCAP)
+Replay real-world network captures:
 ```bash
 trex-smoke-test --pcap /path/to/trace.pcap --tx-port 0 --rx-port 1 --pps 1000000
 ```
 
-### 4. Stateful Traffic Testing (CAP Profile)
-To run stateful L4-L7 traffic simulation:
+### 5. Stateful Traffic Testing (CAP Profile)
+Run stateful L4-L7 simulation:
 ```bash
 trex-smoke-test --stateful --cap-file /path/to/profile.cap --tx-port 0 --rx-port 1 --duration 30
 ```
 
-### 5. Stress & Bottleneck Testing
-To find performance limits by ramping PPS:
+### 6. L7 Application Templates (Python)
+```python
+from trex_l7_templates import L7Templates
+import trex.stl.api as stl
+
+templates = L7Templates(stl)
+http_stream = templates.http_get(pps=10000, size=512)
+dns_stream  = templates.dns_query(pps=5000, size=256)
+sip_stream  = templates.sip_invite(pps=1000, size=600)
+mqtt_stream = templates.mqtt_publish(pps=2000, size=256)
+```
+
+### 7. Stress & Bottleneck Testing
+Find performance limits by ramping PPS:
 ```bash
 trex-stress-test --pps-start 10000 --pps-end 1000000 --pps-step 100000 --duration 5
 ```
 
-### 6. Using the Python API Wrapper
+### 8. Auto-Tuning (Binary Search for Max PPS)
+```bash
+trex-auto-tune --pps-min 10000 --pps-max 5000000 --size 64 --proto udp --json-output tune_report.json
+```
+
+### 9. Fuzz / Security Testing
+Test DUT resilience against malformed traffic:
+```bash
+trex-fuzz --pps 50000 --count 10 --duration 10 --json-output fuzz_report.json
+```
+
+### 10. Using the Python API Wrapper
 ```python
 from trex_api import TrexAPI
 
@@ -82,9 +103,27 @@ with TrexAPI(server="127.0.0.1") as trex:
     print(result)
 ```
 
+### 11. REST Control Plane
+Start the Flask API server:
+```bash
+TREX_SERVER=127.0.0.1 python3 trex_rest_api.py
+# Then trigger tests via HTTP:
+curl -X POST http://localhost:5000/tests/smoke -H "Content-Type: application/json" \
+  -d '{"pps": 10000, "size": 64, "proto": "udp", "duration": 5}'
+```
+
+### 12. pytest Integration
+Run CI tests with pytest:
+```bash
+pip install -r requirements.txt
+TREX_SERVER=127.0.0.1 pytest test_smoke.py -v
+```
+
 ---
 
-## 📊 Smoke Test Options
+## 📊 CLI Options Reference
+
+### trex_smoke_test.py
 
 | Argument | Description | Default |
 | :--- | :--- | :--- |
@@ -99,12 +138,10 @@ with TrexAPI(server="127.0.0.1") as trex:
 | `--cap-file` | Path to TRex CAP profile file | `None` |
 | `--size` | L2 Frame size (bytes) | `64` |
 | `--duration` | Burst length (seconds) | `10` |
-| `--json-output`| Save metrics to JSON file | `None` |
+| `--json-output` | Save metrics to JSON file | `None` |
 | `--junit-xml` | Save test result to JUnit XML | `None` |
 
----
-
-## 📊 Stress Test Options
+### trex_stress_test.py
 
 | Argument | Description | Default |
 | :--- | :--- | :--- |
@@ -117,5 +154,62 @@ with TrexAPI(server="127.0.0.1") as trex:
 | `--size` | Packet size in bytes | `64` |
 | `--proto` | Protocol layers (`udp` / `tcp`) | `udp` |
 | `--duration` | Duration per cycle (seconds) | `5` |
-| `--json-output`| Save results to JSON file | `None` |
+| `--json-output` | Save results to JSON file | `None` |
 | `--junit-xml` | Save results to JUnit XML | `None` |
+
+### trex_auto_tune.py
+
+| Argument | Description | Default |
+| :--- | :--- | :--- |
+| `--server` | TRex Server IP / Hostname | `127.0.0.1` |
+| `--tx-port` | Port index emitting traffic | `0` |
+| `--rx-port` | Port index receiving traffic | `1` |
+| `--pps-min` | Minimum PPS to probe | `10000` |
+| `--pps-max` | Maximum PPS to probe | `5000000` |
+| `--size` | Packet size in bytes | `64` |
+| `--proto` | Protocol layers (`udp` / `tcp`) | `udp` |
+| `--duration` | Duration per probe (seconds) | `5` |
+| `--loss-threshold` | Max acceptable loss % | `1.0` |
+| `--json-output` | Save tuning report to JSON | `None` |
+
+### trex_fuzz.py
+
+| Argument | Description | Default |
+| :--- | :--- | :--- |
+| `--server` | TRex Server IP / Hostname | `127.0.0.1` |
+| `--tx-port` | Port index emitting traffic | `0` |
+| `--rx-port` | Port index receiving traffic | `1` |
+| `--pps` | Total PPS across all fuzz streams | `50000` |
+| `--size` | Frame size in bytes | `256` |
+| `--count` | Number of fuzz stream variations | `10` |
+| `--duration` | Test duration (seconds) | `10` |
+| `--seed` | Random seed for reproducibility | `42` |
+| `--json-output` | Save results to JSON | `None` |
+
+### trex_validate_hw.py
+
+| Argument | Description | Default |
+| :--- | :--- | :--- |
+| `--min-ram` | Minimum RAM in GB | `4` |
+| `--json` | Save validation report to JSON | `None` |
+
+---
+
+## 📈 Observability & CI/CD
+
+- **Prometheus**: Run `trex_exporter.py` and scrape `http://<host>:8000/metrics`
+- **Grafana**: Import `grafana/trex_dashboard.json` for throughput and packet rate panels
+- **REST API**: `trex_rest_api.py` provides HTTP endpoints for remote test orchestration
+- **Results DB**: `trex_results_db.py` stores test history for trend analysis and regression detection
+- **pytest**: `conftest.py` + `test_smoke.py` provide CI-ready test fixtures
+- **GitHub Actions**: `.github/workflows/lint.yml` runs shellcheck and flake8 on every push
+
+---
+
+## 📦 Requirements
+
+```bash
+pip install -r requirements.txt
+# Flask>=2.3.0
+# pytest>=7.0.0
+```
