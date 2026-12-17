@@ -1,0 +1,40 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: trex-operator
+  namespace: trex-system
+  labels:
+    app: trex-operator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: trex-operator
+  template:
+    metadata:
+      labels:
+        app: trex-operator
+    spec:
+      serviceAccountName: trex-operator-sa
+      containers:
+        - name: operator
+          image: trex-operator:latest
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: WATCH_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: OPERATOR_NAME
+              value: "trex-operator"
+          resources:
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+            requests:
+              cpu: "100m"
+              memory: "128Mi"

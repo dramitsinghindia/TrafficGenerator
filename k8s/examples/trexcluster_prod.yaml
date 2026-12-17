@@ -1,0 +1,46 @@
+apiVersion: trex.dramitsinghindia.io/v1
+kind: TrexCluster
+metadata:
+  name: trex-prod
+  namespace: trex-tenant-a
+spec:
+  trexVersion: "v3.05"
+  replicas: 3
+  txPorts: [0]
+  rxPorts: [1]
+  pps: 1000000
+  duration: 30
+  hugepages: "1G=8"
+  nicBindings:
+    - "0000:03:00.0"
+    - "0000:03:00.1"
+  resources:
+    limits:
+      cpu: "8"
+      memory: "16Gi"
+    requests:
+      cpu: "4"
+      memory: "8Gi"
+---
+apiVersion: trex.dramitsinghindia.io/v1
+kind: TrexCluster
+metadata:
+  name: trex-staging
+  namespace: trex-tenant-b
+spec:
+  trexVersion: "v3.05"
+  replicas: 1
+  txPorts: [0]
+  rxPorts: [1]
+  pps: 100000
+  duration: 10
+  hugepages: "1G=4"
+  nicBindings:
+    - "0000:04:00.0"
+  resources:
+    limits:
+      cpu: "4"
+      memory: "8Gi"
+    requests:
+      cpu: "2"
+      memory: "4Gi"

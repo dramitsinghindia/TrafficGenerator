@@ -24,8 +24,147 @@ This repository provides a complete enterprise automation package to deploy, con
 | 14 | `ansible/deploy.yml` | Fleet-wide Ansible deployment playbook |
 | 15 | `docker/Dockerfile` | Containerized management tools |
 | 16 | `grafana/trex_dashboard.json` | Ready-to-import Grafana dashboard |
+| 17 | `k8s/crds/trexcluster_crd.yaml` | Kubernetes CRD for TRex clusters |
+| 18 | `k8s/operator/trex_operator.py` | Kopf-based Kubernetes operator for TRex |
+| 19 | `k8s/rbac/` | Kubernetes RBAC (roles, bindings, namespaces) |
+| 20 | `k8s/examples/` | Example TrexCluster resources |
 
 ---
+
+## ☸️ Kubernetes Operator
+
+The TRex operator manages `TrexCluster` custom resources, automatically deploying TRex DaemonSets and Services across your cluster.
+
+### Install the Operator
+
+```bash
+# 1. Install operator dependencies
+pip install -r k8s/operator/requirements.txt
+
+# 2. Apply RBAC and namespaces
+kubectl apply -f k8s/rbac/namespaces.yaml
+kubectl apply -f k8s/rbac/operator_rbac.yaml
+
+# 3. Apply the CRD
+kubectl apply -f k8s/crds/trexcluster_crd.yaml
+
+# 4. Deploy the operator
+kubectl apply -f k8s/operator/operator_deployment.yaml
+
+# 5. Run the operator locally (for development)
+python3 k8s/operator/trex_operator.py
+```
+
+### Create a TrexCluster
+
+```bash
+kubectl apply -f k8s/examples/trexcluster_prod.yaml
+```
+
+This creates a DaemonSet running TRex on selected nodes, plus a Service for RPC access.
+
+### Example TrexCluster Spec
+
+```yaml
+apiVersion: trex.dramitsinghindia.io/v1
+kind: TrexCluster
+metadata:
+  name: trex-prod
+  namespace: trex-tenant-a
+spec:
+  trexVersion: "v3.05"
+  replicas: 3
+  txPorts: [0]
+  rxPorts: [1]
+  pps: 1000000
+  duration: 30
+  hugepages: "1G=8"
+  nicBindings:
+    - "0000:03:00.0"
+    - "0000:03:00.1"
+  resources:
+    limits:
+      cpu: "8"
+      memory: "16Gi"
+```
+
+---
+
+## 🔐 Multi-Tenancy & RBAC (REST API)
+
+The REST API now supports API key authentication, role-based access control, and tenant isolation.
+
+### Roles
+
+| Role | Permissions |
+|------|-------------|
+| `admin` | Full access to all tenants and resources |
+| `operator` | Run tests and view results within assigned tenants |
+| `viewer` | Read-only access to tests and results within assigned tenants |
+
+### Quickstart
+
+```bash
+# Install dependencies
+pip install -r requirements.txt
+
+# Start the API server
+TREX_SERVER=127.0.0.1 python3 trex_rest_api.py
+```
+
+### Authentication
+
+Pass your API key via the `X-API-Key` header:
+
+```bash
+curl -H "X-API-Key: admin-key-123" http://localhost:5000/v1/auth/verify
+```
+
+### Create a Tenant (Admin Only)
+
+```bash
+curl -X POST http://localhost:5000/v1/tenants \
+  -H "X-API-Key: admin-key-123" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "team-alpha"}'
+```
+
+### Run a Test Within a Tenant
+
+```bash
+curl -X POST http://localhost:5000/v1/tests \
+  -H "X-API-Key: operator-key-456" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "tenant": "team-alpha",
+    "pps": 10000,
+    "size": 64,
+    "proto": "udp",
+    "duration": 5
+  }'
+```
+
+### List Tests (Tenant-Scoped)
+
+```bash
+# Viewer can only see their assigned tenant
+curl -H "X-API-Key: viewer-key-789" \
+  "http://localhost:5000/v1/tests?tenant=team-alpha"
+
+# Admin sees all tenants
+curl -H "X-API-Key: admin-key-123" \
+  "http://localhost:5000/v1/tests"
+```
+
+### Prometheus Metrics
+
+```bash
+curl -H "X-API-Key: admin-key-123" \
+  "http://localhost:5000/v1/metrics"
+```
+
+---
+
 
 ## 🚀 Quickstart Guide
 

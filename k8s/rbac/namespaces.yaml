@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: trex-system
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: trex-tenant-a
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: trex-tenant-b
