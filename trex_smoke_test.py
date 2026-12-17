@@ -13,6 +13,7 @@ import sys
 import time
 import logging
 import json
+import xml.etree.ElementTree as ET
 
 # Setup structured logging
 logging.basicConfig(
@@ -56,6 +57,17 @@ def create_streams(stl, pps, size, proto='udp'):
     return [stl.STLStream(packet=pkt, mode=stl.STLTXCont(pps=pps))]
 
 
+def generate_junit(result, filename):
+    testsuite = ET.Element("testsuite", name="TRexSmokeTest", tests="1")
+    testcase = ET.SubElement(testsuite, "testcase", name="TrafficVerification")
+    if not result["passed"]:
+        failure = ET.SubElement(testcase, "failure", message="Traffic check failed")
+        failure.text = f"TX: {result['tx_pkts']}, RX: {result['rx_pkts']}, Ratio: {result['ratio']:.4f}"
+    
+    tree = ET.ElementTree(testsuite)
+    tree.write(filename, encoding="utf-8", xml_declaration=True)
+
+
 def main():
     ap = argparse.ArgumentParser(description="Enhanced TRex smoke test")
     ap.add_argument("--server", default="127.0.0.1")
@@ -67,6 +79,7 @@ def main():
     ap.add_argument("--size", type=int, default=64)
     ap.add_argument("--proto", choices=['udp', 'tcp'], default='udp')
     ap.add_argument("--json-output", help="Path to save results in JSON format")
+    ap.add_argument("--junit-xml", help="Path to save results in JUnit XML format")
     args = ap.parse_args()
 
     stl = load_trex_api(args.trex_dir)
@@ -88,10 +101,12 @@ def main():
         stats = client.get_stats()
         tx_pkts = stats[args.tx_port]["opackets"]
         rx_pkts = stats[args.rx_port]["ipackets"]
+        tx_bps = stats[args.tx_port]["tx_bps"]
         
         result = {
             "tx_pkts": tx_pkts,
             "rx_pkts": rx_pkts,
+            "tx_bps": tx_bps,
             "ratio": rx_pkts / tx_pkts if tx_pkts > 0 else 0,
             "passed": tx_pkts > 0 and (rx_pkts / tx_pkts) > 0.99
         }
@@ -102,6 +117,10 @@ def main():
             with open(args.json_output, 'w') as f:
                 json.dump(result, f, indent=2)
             logger.info(f"Results saved to {args.json_output}")
+            
+        if args.junit_xml:
+            generate_junit(result, args.junit_xml)
+            logger.info(f"JUnit results saved to {args.junit_xml}")
 
         if result["passed"]:
             logger.info("Traffic flow verified.")
@@ -110,6 +129,7 @@ def main():
 
     except Exception as e:
         logger.error(f"Test failed: {e}")
+        sys.exit(1)
     finally:
         client.disconnect()
 
