@@ -402,3 +402,15 @@ pip install -r requirements.txt
 # Flask>=2.3.0
 # pytest>=7.0.0
 ```
+
+---
+
+## 👥 Contributors
+
+### Maintainers
+
+| Name | GitHub | Role |
+|------|--------|------|
+| dramitsinghindia | [@dramitsinghindia](https://github.com/dramitsinghindia) | Project Creator & Maintainer |
+
+See [`CONTRIBUTORS.md`](CONTRIBUTORS.md) for contribution guidelines and how to join the project.
