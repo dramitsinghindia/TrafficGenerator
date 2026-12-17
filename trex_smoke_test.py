@@ -39,7 +39,6 @@ def create_streams(stl, pps, size, proto='udp', vlan=None, pcap_file=None):
         if not os.path.isfile(pcap_file):
             sys.exit(f"[FAIL] PCAP file not found: {pcap_file}")
         logger.info(f"Loading PCAP file for replay: {pcap_file}")
-        # TRex PCAP profile generation
         return [stl.STLStream(
             packet=stl.STLPktBuilder(pkts=pcap_file),
             mode=stl.STLTXCont(pps=pps)
@@ -69,6 +68,14 @@ def create_streams(stl, pps, size, proto='udp', vlan=None, pcap_file=None):
     return [stl.STLStream(packet=pkt, mode=stl.STLTXCont(pps=pps))]
 
 
+def load_stateful_profile(stl, cap_file):
+    """Loads a stateful TRex CAP profile for stateful (L4-L7) traffic testing."""
+    if not os.path.isfile(cap_file):
+        sys.exit(f"[FAIL] CAP file not found: {cap_file}")
+    logger.info(f"Loading stateful CAP profile: {cap_file}")
+    return stl.STLProfile.load_pl(cap_file)
+
+
 def generate_junit(result, filename):
     testsuite = ET.Element("testsuite", name="TRexSmokeTest", tests="1")
     testcase = ET.SubElement(testsuite, "testcase", name="TrafficVerification")
@@ -92,6 +99,8 @@ def main():
     ap.add_argument("--proto", choices=['udp', 'tcp'], default='udp')
     ap.add_argument("--vlan", type=int, help="Optional VLAN ID")
     ap.add_argument("--pcap", help="Path to PCAP file for traffic replay")
+    ap.add_argument("--stateful", action="store_true", help="Run stateful traffic test (requires --cap-file)")
+    ap.add_argument("--cap-file", help="Path to TRex CAP profile file for stateful testing")
     ap.add_argument("--json-output", help="Path to save results in JSON format")
     ap.add_argument("--junit-xml", help="Path to save results in JUnit XML format")
     args = ap.parse_args()
@@ -107,11 +116,21 @@ def main():
         streams = create_streams(stl, args.pps, args.size, args.proto, args.vlan, args.pcap)
         client.add_streams(streams, ports=[args.tx_port])
 
-        logger.info(f"Starting {args.proto.upper()} traffic: {args.pps} PPS on port {args.tx_port}")
-        client.clear_stats()
-        client.start(ports=[args.tx_port], duration=args.duration)
-        client.wait_on_traffic(ports=[args.tx_port])
-        
+        if args.stateful:
+            if not args.cap_file:
+                sys.exit("[FAIL] --cap-file is required when --stateful is set")
+            profile = load_stateful_profile(stl, args.cap_file)
+            logger.info(f"Starting stateful traffic from profile: {args.cap_file}")
+            client.clear_stats()
+            client.start(ports=[args.tx_port], duration=args.duration, mult="1")
+            client.wait_on_traffic(ports=[args.tx_port])
+            logger.info("Stateful traffic test completed.")
+        else:
+            logger.info(f"Starting {args.proto.upper()} traffic: {args.pps} PPS on port {args.tx_port}")
+            client.clear_stats()
+            client.start(ports=[args.tx_port], duration=args.duration)
+            client.wait_on_traffic(ports=[args.tx_port])
+
         stats = client.get_stats()
         tx_pkts = stats[args.tx_port]["opackets"]
         rx_pkts = stats[args.rx_port]["ipackets"]
