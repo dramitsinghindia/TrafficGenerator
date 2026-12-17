@@ -1,0 +1,46 @@
+---
+- name: Ensure required base packages are installed
+  apt:
+    name: ['python3', 'python3-pip', 'numactl', 'pciutils', 'ethtool']
+    state: present
+    update_cache: yes
+  when: ansible_os_family == "Debian"
+
+- name: Ensure required base packages are installed (RedHat)
+  dnf:
+    name: ['python3', 'python3-pip', 'numactl', 'pciutils', 'ethtool']
+    state: present
+  when: ansible_os_family == "RedHat"
+
+- name: Create TRex installation directory
+  file:
+    path: /opt/trex
+    state: directory
+    mode: '0755'
+
+- name: Copy install script to remote node
+  copy:
+    src: ../../../install_trex.sh
+    dest: /tmp/install_trex.sh
+    mode: '0755'
+
+- name: Copy config generator script to remote node
+  copy:
+    src: ../../../trex_gen_cfg.sh
+    dest: /tmp/trex_gen_cfg.sh
+    mode: '0755'
+
+- name: Run TRex installation script
+  command: /tmp/install_trex.sh
+  environment:
+    GEN_CFG: "1"
+    BIND_NICS: "1"
+
+- name: Copy management scripts
+  copy:
+    src: "{{ item }}"
+    dest: "/usr/local/bin/{{ item | basename }}"
+    mode: '0755'
+  loop:
+    - ../../../trex_smoke_test.py
+    - ../../../trex_exporter.py

@@ -33,8 +33,18 @@ def load_trex_api(trex_dir):
     return stl
 
 
-def create_streams(stl, pps, size, proto='udp', vlan=None):
-    """Creates a list of streams with field randomization and optional VLAN."""
+def create_streams(stl, pps, size, proto='udp', vlan=None, pcap_file=None):
+    """Creates a list of streams with field randomization, optional VLAN, or PCAP replay."""
+    if pcap_file:
+        if not os.path.isfile(pcap_file):
+            sys.exit(f"[FAIL] PCAP file not found: {pcap_file}")
+        logger.info(f"Loading PCAP file for replay: {pcap_file}")
+        # TRex PCAP profile generation
+        return [stl.STLStream(
+            packet=stl.STLPktBuilder(pkts=pcap_file),
+            mode=stl.STLTXCont(pps=pps)
+        )]
+
     vm = stl.STLVM()
     vm.var(name="src", min_value="16.0.0.1", max_value="16.0.0.254", size=4, op="random")
     vm.var(name="sport", min_value=1025, max_value=65000, size=2, op="random")
@@ -81,6 +91,7 @@ def main():
     ap.add_argument("--size", type=int, default=64)
     ap.add_argument("--proto", choices=['udp', 'tcp'], default='udp')
     ap.add_argument("--vlan", type=int, help="Optional VLAN ID")
+    ap.add_argument("--pcap", help="Path to PCAP file for traffic replay")
     ap.add_argument("--json-output", help="Path to save results in JSON format")
     ap.add_argument("--junit-xml", help="Path to save results in JUnit XML format")
     args = ap.parse_args()
@@ -93,7 +104,7 @@ def main():
         logger.info(f"Connected to TRex at {args.server}")
         client.reset(ports=[args.tx_port, args.rx_port])
         
-        streams = create_streams(stl, args.pps, args.size, args.proto, args.vlan)
+        streams = create_streams(stl, args.pps, args.size, args.proto, args.vlan, args.pcap)
         client.add_streams(streams, ports=[args.tx_port])
 
         logger.info(f"Starting {args.proto.upper()} traffic: {args.pps} PPS on port {args.tx_port}")

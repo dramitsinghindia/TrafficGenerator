@@ -1,0 +1,5 @@
+---
+- hosts: trex_nodes
+  become: yes
+  roles:
+    - trex_setup
